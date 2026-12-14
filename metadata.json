@@ -1,0 +1,6 @@
+{
+  "name": "OptiPolymer AI - rABS Compounding & Impact Strength Optimizer",
+  "description": "Automated decision-support system for recycled ABS compounding, additive formulation optimization, and twin-screw extrusion process control for GK Polymers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { usePolymer } from '../context/PolymerContext';
-import { Sparkles, Send, Bot, User, RefreshCw } from 'lucide-react';
+import { Sparkles, Send, Bot, User, RefreshCw, Trash2, AlertCircle } from 'lucide-react';
 
 interface AICompoundingAssistantProps {
   aiAnalysisText: string | null;
@@ -11,13 +11,14 @@ interface AICompoundingAssistantProps {
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  isError?: boolean;
 }
 
 const QUICK_QUESTIONS = [
-  "How does SMA reactively compatibilize the SAN matrix and MBS core-shell rubber?",
-  "What is the risk if the twin-screw melt temperature exceeds 220°C?",
-  "Why is nano-CaCO3 fed at the downstream side-feeder rather than the main hopper?",
-  "How should we handle legacy brominated flame retardants (Br-FR) in WEEE rABS?",
+  'How does SMA reactively compatibilize the SAN matrix and MBS core-shell rubber?',
+  'What is the risk if the twin-screw melt temperature exceeds 220°C?',
+  'Why is nano-CaCO3 fed at the downstream side-feeder rather than the main hopper?',
+  'How do I use this app to optimize a new batch?',
 ];
 
 export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
@@ -34,18 +35,28 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
     initialIzod,
   } = usePolymer();
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      role: 'assistant',
-      content: `Hello, I am OptiPolymer AI, your senior polymer chemical engineering consultant for GK Polymers. I have analyzed your current batch (${batchCode}, Initial Izod: ${initialIzod} J/m). How can I assist with your formulation chemistry, shear heating mitigation, or twin-screw extrusion parameters?`,
-    },
-  ]);
+  const initialGreeting: ChatMessage = {
+    role: 'assistant',
+    content: `Hi! I'm OptiPolymer AI. Ask me anything—whether it's a quick general question, help using this dashboard, or deep technical advice on your current batch (${batchCode}, Initial Izod: ${initialIzod} J/m).`,
+  };
+
+  const [messages, setMessages] = useState<ChatMessage[]>([initialGreeting]);
   const [inputQuery, setInputQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, isSending]);
+
+  const handleClearChat = () => {
+    if (isSending) return;
+    setMessages([initialGreeting]);
+  };
 
   const handleSendMessage = async (textToSend?: string) => {
-    const query = textToSend || inputQuery;
-    if (!query.trim() || isSending) return;
+    const query = (textToSend ?? inputQuery).trim();
+    if (!query || isSending) return;
 
     const userMsg: ChatMessage = { role: 'user', content: query };
     const updatedMessages = [...messages, userMsg];
@@ -53,12 +64,17 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
     setInputQuery('');
     setIsSending(true);
 
+    // Send only non-error messages to the API for clean conversation context
+    const payloadMessages = updatedMessages
+      .filter((m) => !m.isError)
+      .map(({ role, content }) => ({ role, content }));
+
     try {
       const response = await fetch('/api/gemini/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages: updatedMessages,
+          messages: payloadMessages,
           context: {
             batch: batchMetrics,
             formulation,
@@ -68,16 +84,21 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
         }),
       });
 
+      const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        throw new Error(`Server returned ${response.status}`);
+        throw new Error(data.error || `Request failed with status ${response.status}`);
       }
 
-      const data = await response.json();
+      if (!data.reply) {
+        throw new Error('The assistant returned an empty reply. Please try again.');
+      }
+
       setMessages([
         ...updatedMessages,
         {
           role: 'assistant',
-          content: data.reply || 'Analysis completed.',
+          content: data.reply,
         },
       ]);
     } catch (err: any) {
@@ -85,7 +106,8 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
         ...updatedMessages,
         {
           role: 'assistant',
-          content: `Expert note: ${err.message || 'Unable to connect to AI server.'} Based on standard polymer physics: Ensure melt temperature stays strictly below 220°C to protect the polybutadiene rubber phase, and feed MBS core-shell at Zone 4.`,
+          content: err?.message || 'Unable to reach the assistant right now. Please try again.',
+          isError: true,
         },
       ]);
     } finally {
@@ -135,16 +157,27 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
 
       {/* Interactive AI Chat Console */}
       <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 lg:p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2">
             <Bot className="w-4 h-4 text-cyan-400" />
             <h3 className="text-base font-bold text-white">
-              Ask OptiPolymer AI Engineer
+              Ask OptiPolymer AI
             </h3>
           </div>
-          <span className="text-xs text-slate-400 font-mono">
-            Lot #{batchCode} Context Active
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-400 font-mono hidden sm:inline">
+              Lot #{batchCode} Linked
+            </span>
+            <button
+              onClick={handleClearChat}
+              disabled={isSending || messages.length <= 1}
+              className="px-2.5 py-1 text-[11px] font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/80 disabled:opacity-40 rounded-md transition-colors flex items-center gap-1"
+              title="Clear conversation"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          </div>
         </div>
 
         {/* Quick Questions */}
@@ -153,7 +186,8 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
             <button
               key={idx}
               onClick={() => handleSendMessage(q)}
-              className="text-left text-[11px] font-medium text-slate-300 bg-slate-950 hover:bg-slate-800/80 hover:text-white border border-slate-800 rounded-lg px-3 py-1.5 transition-colors"
+              disabled={isSending}
+              className="text-left text-[11px] font-medium text-slate-300 bg-slate-950 hover:bg-slate-800/80 hover:text-white border border-slate-800 rounded-lg px-3 py-1.5 transition-colors disabled:opacity-50"
             >
               {q}
             </button>
@@ -161,7 +195,7 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
         </div>
 
         {/* Chat Thread */}
-        <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 min-h-[220px] max-h-[360px] overflow-y-auto space-y-3">
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 min-h-[240px] max-h-[380px] overflow-y-auto space-y-3">
           {messages.map((msg, index) => (
             <div
               key={index}
@@ -170,15 +204,27 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
               }`}
             >
               {msg.role === 'assistant' && (
-                <div className="w-6 h-6 rounded-md bg-cyan-950 border border-cyan-500/40 text-cyan-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <Bot className="w-3.5 h-3.5" />
+                <div
+                  className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5 border ${
+                    msg.isError
+                      ? 'bg-rose-950/80 border-rose-500/40 text-rose-400'
+                      : 'bg-cyan-950 border-cyan-500/40 text-cyan-400'
+                  }`}
+                >
+                  {msg.isError ? (
+                    <AlertCircle className="w-3.5 h-3.5" />
+                  ) : (
+                    <Bot className="w-3.5 h-3.5" />
+                  )}
                 </div>
               )}
 
               <div
-                className={`max-w-[80%] rounded-xl px-4 py-2.5 leading-relaxed ${
+                className={`max-w-[82%] rounded-xl px-4 py-2.5 leading-relaxed whitespace-pre-wrap break-words ${
                   msg.role === 'user'
                     ? 'bg-cyan-500 text-slate-950 font-medium'
+                    : msg.isError
+                    ? 'bg-rose-950/50 border border-rose-500/40 text-rose-200'
                     : 'bg-slate-900 border border-slate-800 text-slate-200'
                 }`}
               >
@@ -195,13 +241,14 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
           {isSending && (
             <div className="flex gap-3 text-xs justify-start">
               <div className="w-6 h-6 rounded-md bg-cyan-950 border border-cyan-500/40 text-cyan-400 flex items-center justify-center shrink-0">
-                <Bot className="w-3.5 h-3.5 animate-spin" />
+                <Bot className="w-3.5 h-3.5 animate-pulse" />
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-400 italic">
-                OptiPolymer AI is reasoning over polymer degradation kinetics...
+                Thinking...
               </div>
             </div>
           )}
+          <div ref={messagesEndRef} />
         </div>
 
         {/* Input Bar */}
@@ -210,8 +257,13 @@ export const AICompoundingAssistant: React.FC<AICompoundingAssistantProps> = ({
             type="text"
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-            placeholder="Ask about MBS core-shell dispersion, vacuum venting, flame retardants, or barrel profiles..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSendMessage();
+              }
+            }}
+            placeholder="Ask anything — a quick question, app help, or details about your rABS batch..."
             className="flex-1 bg-slate-950 border border-slate-700/80 rounded-lg px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
           />
           <button

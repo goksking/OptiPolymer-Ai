@@ -9,6 +9,7 @@ import { TwinScrewExtrusionHUD } from './components/TwinScrewExtrusionHUD';
 import { PolymerTestingSuite } from './components/PolymerTestingSuite';
 import { BatchTicketModal } from './components/BatchTicketModal';
 import { AICompoundingAssistant } from './components/AICompoundingAssistant';
+import { InteractivePolymerBg } from './components/InteractivePolymerBg';
 import {
   FlaskConical,
   Activity,
@@ -57,22 +58,17 @@ function AppContent() {
         }),
       });
 
+      const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        throw new Error(`AI Analysis failed with status ${response.status}`);
+        throw new Error(data.error || `AI Analysis failed with status ${response.status}`);
       }
 
-      const data = await response.json();
       setAiAnalysisText(data.analysis || 'Analysis complete.');
       setActiveTab('ai-consultant');
     } catch (err: any) {
       console.error('AI Diagnostics error:', err);
-      setAiAnalysisText(
-        `Automated Chemical Engineering Evaluation:
-1. Root-Cause: Polybutadiene rubber phase thermo-oxidative degradation is the primary driver of Izod impact deficit (${initialIzod} J/m vs 175 J/m target).
-2. Compatibilization: Dosing ${smaPct}% SMA chain extender successfully restores SAN matrix molecular weight, while ${mbsPct}% MBS Core-Shell Rubber restores elastomeric cavitation nuclei.
-3. Extrusion Safety: Keep twin-screw melt temperature strictly below 220°C (predicted: ${extrusionProfile.predictedMeltTemp}°C). Feed MBS & Nano-CaCO3 (${caco3Pct}%) at Zone 4 side-feeder.
-4. QA Status: Predicted Izod of ${predictedIzod.toFixed(1)} J/m satisfies ASTM D256 standards with $${finalCostPerKg.toFixed(3)}/kg compound cost (+${savingsPctVsVirgin.toFixed(1)}% savings vs virgin ABS).`
-      );
+      setAiAnalysisText(`Unable to generate AI diagnostics report: ${err?.message || 'Unknown error'}`);
       setActiveTab('ai-consultant');
     } finally {
       setIsAiLoading(false);
@@ -93,7 +89,9 @@ function AppContent() {
   }, [batchCode]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased">
+    <div className="relative min-h-screen bg-transparent text-slate-100 flex flex-col antialiased">
+      <InteractivePolymerBg />
+
       {/* 3-Zone Top Navigation Bar */}
       <TopBar
         activeTab={activeTab}
@@ -104,9 +102,9 @@ function AppContent() {
       />
 
       {/* Main Scientific Console Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Global KPI Telemetry Bar */}
-        <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+        <div className="bg-slate-900/85 border border-slate-800/90 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
           <div className="flex items-center gap-3">
             <div className={`w-2.5 h-2.5 rounded-full ring-4 animate-pulse ${isFullyCompliant ? 'bg-emerald-400 ring-emerald-500/20' : 'bg-amber-400 ring-amber-500/20'}`} />
             <div className="text-xs font-mono">
@@ -142,7 +140,7 @@ function AppContent() {
         </div>
 
         {/* Tab Navigation Segmented Bar */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-900/60 border border-slate-800 rounded-xl overflow-x-auto">
+        <div className="flex items-center gap-1.5 p-1 bg-slate-900/70 border border-slate-800 rounded-xl overflow-x-auto">
           <button
             onClick={() => setActiveTab('custom-solver')}
             className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap flex items-center gap-2 ${
@@ -275,7 +273,7 @@ function AppContent() {
       />
 
       {/* Clean Scientific Footer */}
-      <footer className="no-print border-t border-slate-800/80 bg-slate-950 px-4 py-4 mt-12 text-center text-xs text-slate-500 font-mono">
+      <footer className="no-print relative z-10 border-t border-slate-800/80 bg-slate-950/88 px-4 py-4 mt-12 text-center text-xs text-slate-500 font-mono">
         OptiPolymer AI · GK Polymers Upcycled rABS Compounding Automation Platform · ASTM D256 / ISO 180 Verified
       </footer>
     </div>
